@@ -1,0 +1,84 @@
+services:
+  test-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${TEST_DB_NAME:?required}
+      POSTGRES_USER: ${TEST_DB_USER:?required}
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:?required}
+    volumes:
+      - test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TEST_DB_USER} -d ${TEST_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - db-network
+
+  prod-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${PROD_DB_NAME:?required}
+      POSTGRES_USER: ${PROD_DB_USER:?required}
+      POSTGRES_PASSWORD: ${PROD_DB_PASSWORD:?required}
+    volumes:
+      - prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PROD_DB_USER} -d ${PROD_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - db-network
+
+  flyway-test:
+    image: redgate/flyway:11
+    command: migrate
+    profiles:
+      - migration
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://test-db:5432/${TEST_DB_NAME:?required}
+      FLYWAY_USER: ${TEST_DB_USER:?required}
+      FLYWAY_PASSWORD: ${TEST_DB_PASSWORD:?required}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_CONNECT_RETRIES: "10"
+      FLYWAY_VALIDATE_ON_MIGRATE: "true"
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+      FLYWAY_CLEAN_DISABLED: "true"
+    volumes:
+      - ./migrations:/flyway/sql:ro
+    networks:
+      - db-network
+
+  flyway-prod:
+    image: redgate/flyway:11
+    command: migrate
+    profiles:
+      - migration
+    depends_on:
+      prod-db:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://prod-db:5432/${PROD_DB_NAME:?required}
+      FLYWAY_USER: ${PROD_DB_USER:?required}
+      FLYWAY_PASSWORD: ${PROD_DB_PASSWORD:?required}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_CONNECT_RETRIES: "10"
+      FLYWAY_VALIDATE_ON_MIGRATE: "true"
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+      FLYWAY_CLEAN_DISABLED: "true"
+    volumes:
+      - ./migrations:/flyway/sql:ro
+    networks:
+      - db-network
+
+volumes:
+  test_data:
+  prod_data:
+
+networks:
+  db-network:
+    driver: bridge

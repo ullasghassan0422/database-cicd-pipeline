@@ -1,0 +1,2 @@
+ALTER TABLE customers
+ALTER COLUMN full_name TYPE VARCHAR(150);
