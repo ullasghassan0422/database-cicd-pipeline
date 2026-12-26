@@ -79,7 +79,7 @@ jobs:
           done
           echo "All seven baseline migrations are present"
 
-            - name: Pull Flyway Docker image
+      - name: Pull Flyway Docker image
         run: docker pull "$FLYWAY_IMAGE"
 
       - name: Check pending migrations
