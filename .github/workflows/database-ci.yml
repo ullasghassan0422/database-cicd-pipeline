@@ -128,5 +128,10 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f tests/integrity_tests.sql
 
+      - name: Test database upgrade with existing data
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./scripts/test-database-upgrade.sh
+
       - name: Pipeline completion
         run: echo "Database migration pipeline completed successfully"

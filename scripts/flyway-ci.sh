@@ -4,7 +4,7 @@ set -euo pipefail
 
 docker run --rm \
   --network host \
-  -v "${GITHUB_WORKSPACE}/migrations:/flyway/sql:ro" \
+  -v "${MIGRATIONS_DIR:-${GITHUB_WORKSPACE}/migrations}:/flyway/sql:ro" \
   -e FLYWAY_URL \
   -e FLYWAY_USER \
   -e FLYWAY_PASSWORD \
