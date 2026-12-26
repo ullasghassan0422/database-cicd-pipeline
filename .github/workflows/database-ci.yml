@@ -1,0 +1,137 @@
+name: Database CI Pipeline
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate-database:
+    name: Database Validation
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    env:
+      FLYWAY_IMAGE: redgate/flyway:11
+      FLYWAY_URL: jdbc:postgresql://127.0.0.1:5432/shopkart_ci
+      FLYWAY_USER: ci_admin
+      FLYWAY_PASSWORD: ci_test_password
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_CONNECT_RETRIES: "10"
+      FLYWAY_VALIDATE_ON_MIGRATE: "true"
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+      FLYWAY_CLEAN_DISABLED: "true"
+
+    
+    services:
+      postgres:
+        image: postgres:17
+
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: shopkart_ci
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U ci_admin -d shopkart_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Display runner information
+        run: |
+          echo "Database CI pipeline started"
+          uname -a
+          docker --version
+          git --version
+
+      - name: Display repository structure
+        run: |
+          pwd
+          ls -la
+
+      - name: Verify migrations directory
+        run: |
+          test -d migrations
+          echo "Migrations directory exists"
+
+      - name: Verify SQL migration files
+        run: |
+          ls -lh migrations/
+          for version in {1..7}; do
+            files=(migrations/V${version}__*.sql)
+            if [[ ${#files[@]} -ne 1 || ! -s "${files[0]}" ]]; then
+              echo "Missing, empty or duplicate migration V${version}"
+              exit 1
+            fi
+          done
+          echo "All seven baseline migrations are present"
+
+      - name: Verify historical migration integrity
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./scripts/check-migration-history.sh
+
+      - name: Pull Flyway Docker image
+        run: docker pull "$FLYWAY_IMAGE"
+
+      - name: Check pending migrations
+        run: ./scripts/flyway-ci.sh info
+
+      - name: Execute database migrations
+        run: ./scripts/flyway-ci.sh migrate
+
+      - name: Validate database migrations
+        run: ./scripts/flyway-ci.sh validate
+
+      - name: Display final migration status
+        run: ./scripts/flyway-ci.sh info
+
+      - name: Verify database tables
+        env:
+          PGPASSWORD: ci_test_password
+        run: |
+          psql -h 127.0.0.1 -U ci_admin -d shopkart_ci \
+            -v ON_ERROR_STOP=1 \
+            -c "\dt"
+
+      - name: Display migration history
+        env:
+          PGPASSWORD: ci_test_password
+        run: |
+          psql -h 127.0.0.1 -U ci_admin -d shopkart_ci \
+            -v ON_ERROR_STOP=1 \
+            -c "SELECT version, description, checksum,
+                execution_time, success
+                FROM flyway_schema_history
+                ORDER BY installed_rank;"
+
+      - name: Run automated database integrity tests
+        env:
+          PGPASSWORD: ci_test_password
+        run: |
+          psql -h 127.0.0.1 -U ci_admin -d shopkart_ci \
+            -v ON_ERROR_STOP=1 \
+            -f tests/integrity_tests.sql
+
+      - name: Test database upgrade with existing data
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./scripts/test-database-upgrade.sh
+
+      - name: Pipeline completion
+        run: echo "Database migration pipeline completed successfully"
