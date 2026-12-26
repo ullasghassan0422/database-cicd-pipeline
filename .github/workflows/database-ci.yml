@@ -113,5 +113,13 @@ jobs:
                 FROM flyway_schema_history
                 ORDER BY installed_rank;"
 
+      - name: Run automated database integrity tests
+        env:
+          PGPASSWORD: ci_test_password
+        run: |
+          psql -h 127.0.0.1 -U ci_admin -d shopkart_ci \
+            -v ON_ERROR_STOP=1 \
+            -f tests/integrity_tests.sql
+
       - name: Pipeline completion
         run: echo "Database migration pipeline completed successfully"
