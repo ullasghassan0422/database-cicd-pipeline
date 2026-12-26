@@ -1,0 +1,53 @@
+name: Database CI Pipeline
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate-database:
+    name: Database Validation
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Display runner information
+        run: |
+          echo "Database CI pipeline started"
+          uname -a
+          docker --version
+          git --version
+
+      - name: Display repository structure
+        run: |
+          pwd
+          ls -la
+
+      - name: Verify migrations directory
+        run: |
+          test -d migrations
+          echo "Migrations directory exists"
+
+      - name: Verify SQL migration files
+        run: |
+          ls -lh migrations/
+          for version in {1..7}; do
+            files=(migrations/V${version}__*.sql)
+            if [[ ${#files[@]} -ne 1 || ! -s "${files[0]}" ]]; then
+              echo "Missing, empty or duplicate migration V${version}"
+              exit 1
+            fi
+          done
+          echo "All seven baseline migrations are present"
+
+      - name: Pipeline completion
+        run: echo "Repository validation completed successfully"
