@@ -1,4 +1,3 @@
--- Branch protection verification test
 CREATE TABLE customers (
     customer_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     full_name VARCHAR(100) NOT NULL,
